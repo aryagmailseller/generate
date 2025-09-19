@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Generator Foto AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .container-center {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-950 text-white p-4 sm:p-8 container-center">
+    <div class="max-w-xl w-full p-6 sm:p-8 bg-gray-900 rounded-3xl shadow-2xl border border-gray-800">
+        <!-- Judul dan Deskripsi -->
+        <h1 class="text-3xl sm:text-4xl font-bold text-center mb-2 text-blue-400">Generator Foto AI</h1>
+        <p class="text-center text-sm sm:text-base text-gray-400 mb-8">
+            Masukkan prompt di bawah ini dan biarkan AI berkreasi!
+        </p>
+
+        <!-- Form Input -->
+        <div class="space-y-4">
+            <textarea
+                id="promptInput"
+                class="w-full h-24 p-4 text-sm sm:text-base rounded-xl bg-gray-800 border-2 border-gray-700 focus:outline-none focus:border-blue-500 transition-colors placeholder-gray-500"
+                placeholder="Misalnya: Kucing astronot yang mengendarai skateboard di bulan, gaya seni digital, resolusi 4K."
+            ></textarea>
+
+            <button
+                id="generateButton"
+                class="w-full py-3 px-6 rounded-xl bg-blue-600 text-white font-semibold shadow-lg transition-all transform hover:scale-105 hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-500 focus:ring-opacity-50"
+            >
+                Generate
+            </button>
+        </div>
+
+        <!-- Area Hasil dan Unduh -->
+        <div class="mt-8 relative min-h-[250px] flex items-center justify-center">
+            <!-- Loading Spinner -->
+            <div id="loadingIndicator" class="hidden spinner"></div>
+
+            <!-- Pesan Kesalahan -->
+            <div id="messageBox" class="text-red-400 text-center hidden"></div>
+
+            <!-- Kontainer Gambar -->
+            <img id="generatedImage" class="hidden w-full h-auto rounded-xl shadow-lg border border-gray-700" alt="Generated AI Image" />
+        </div>
+
+        <!-- Tombol Unduh -->
+        <div id="downloadContainer" class="mt-6 hidden">
+            <button
+                id="downloadButton"
+                class="w-full py-3 px-6 rounded-xl bg-green-600 text-white font-semibold shadow-lg transition-all transform hover:scale-105 hover:bg-green-700 focus:outline-none focus:ring-4 focus:ring-green-500 focus:ring-opacity-50"
+            >
+                Unduh
+            </button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Dapatkan referensi elemen-elemen DOM
+            const promptInput = document.getElementById('promptInput');
+            const generateButton = document.getElementById('generateButton');
+            const loadingIndicator = document.getElementById('loadingIndicator');
+            const generatedImage = document.getElementById('generatedImage');
+            const downloadButton = document.getElementById('downloadButton');
+            const downloadContainer = document.getElementById('downloadContainer');
+            const messageBox = document.getElementById('messageBox');
+
+            // Set up API key dan URL
+            const apiKey = "";
+            const apiUrl = "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=" + apiKey;
+
+            // Fungsi untuk menampilkan pesan
+            const showMessage = (message, isError = false) => {
+                messageBox.textContent = message;
+                messageBox.className = `text-center ${isError ? 'text-red-400' : 'text-gray-400'}`;
+                messageBox.classList.remove('hidden');
+                generatedImage.classList.add('hidden');
+                downloadContainer.classList.add('hidden');
+            };
+
+            // Fungsi untuk menyembunyikan semua hasil
+            const hideResults = () => {
+                loadingIndicator.classList.add('hidden');
+                generatedImage.classList.add('hidden');
+                downloadContainer.classList.add('hidden');
+                messageBox.classList.add('hidden');
+            };
+
+            // Event listener untuk tombol "Generate"
+            generateButton.addEventListener('click', async () => {
+                const prompt = promptInput.value.trim();
+                if (prompt === "") {
+                    showMessage("Mohon masukkan prompt untuk menghasilkan gambar.", true);
+                    return;
+                }
+
+                // Tampilkan loading spinner dan sembunyikan gambar/tombol unduh
+                hideResults();
+                loadingIndicator.classList.remove('hidden');
+                generateButton.disabled = true;
+
+                try {
+                    const payload = {
+                        instances: { prompt: prompt },
+                        parameters: { "sampleCount": 1 }
+                    };
+
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.error.message || `API error: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    
+                    if (result.predictions && result.predictions.length > 0 && result.predictions[0].bytesBase64Encoded) {
+                        const base64Data = result.predictions[0].bytesBase64Encoded;
+                        const imageUrl = `data:image/png;base64,${base64Data}`;
+                        generatedImage.src = imageUrl;
+                        generatedImage.classList.remove('hidden');
+                        downloadContainer.classList.remove('hidden');
+                    } else {
+                        showMessage("Gagal mendapatkan gambar dari respons API.", true);
+                    }
+                } catch (error) {
+                    showMessage(`Terjadi kesalahan: ${error.message}`, true);
+                } finally {
+                    loadingIndicator.classList.add('hidden');
+                    generateButton.disabled = false;
+                }
+            });
+
+            // Event listener untuk tombol "Unduh"
+            downloadButton.addEventListener('click', () => {
+                const imageUrl = generatedImage.src;
+                if (imageUrl && imageUrl.startsWith('data:')) {
+                    const link = document.createElement('a');
+                    link.href = imageUrl;
+                    link.download = 'ai_photo.png';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                } else {
+                    showMessage("Tidak ada gambar untuk diunduh.", true);
+                }
+            });
+        });
+    </script>
+</body>
+</html>
+
